@@ -1,5 +1,26 @@
 # ArcLog 自動模式：實作計畫
 
+> **2026-12-04 傍晚的狀態：工作都做完並提交在本機，但「推上去、開 PR」這一步卡住了，需要你動手。**
+>
+> - **卡住的原因**：這台電腦沒有儲存 GitHub 的登入資訊（Windows 認證管理員裡沒有 GitHub 的項目、沒有 SSH 金鑰、沒有裝 `gh`），
+>   `git push` 需要你本人在瀏覽器登入並同意，我沒辦法代做，也沒有試別的方法繞過。
+> - **目前停在哪裡**：分支 `feat/real-footage-2`，所有改動都已經提交（`git status` 是乾淨的）；`main` 沒有動、沒有合併、沒有部署。
+>   測試：`npm test` 77/77、`python -m pytest` 全過、`npm run test:e2e` 49 過／2 略過／1 失敗（那一項在 `main` 上本來就失敗）。
+> - **你回來後只要做兩步**（PowerShell，一行一個）：
+>
+>   ```powershell
+>   cd C:\Projects\arclog
+>   ```
+>
+>   ```powershell
+>   git push -u origin feat/real-footage-2
+>   ```
+>
+>   第一次會跳出瀏覽器請你登入 GitHub。推上去之後打開 https://github.com/ryanwu566/arclog/pull/new/feat/real-footage-2 ，
+>   把 `C:\Projects\arclog\data\PR_BODY.md` 的內容整份貼進說明欄（那個檔案不進版控；已完成、未完成、需要你做的事都寫在裡面），按 **Create pull request**。
+>   或是推上去之後告訴我，我可以接著處理。
+> - 結果在 `docs/EVAL.md` 第 5 節：45 支有答案的片段，全自動從 0/45 變成 32/45（出手和進球都對）；用 AI 自動標註微調沒有更好。
+
 > 2026-11-14 動工前寫的計畫，之後照著做；每個階段結束時測試要全部通過才提交（分支 `feat/auto-mode`）。
 > 實際做到哪裡、哪些驗證過、哪些沒有，寫在第 6 節的勾選框（做完才勾，附驗證方式）和 PR 說明，不會回頭把計畫改成「都完成了」。
 > 原本的計畫在 `docs/PLAN.md`，這份只寫這次的改動。
