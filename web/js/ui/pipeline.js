@@ -7,6 +7,7 @@ import { toImage } from '../core/geometry.js';
 import { sampleArc } from '../core/shot.js';
 import { planeToImage } from '../core/viewangle.js';
 import { roundAngle } from '../core/constants.js';
+import { unstabilize } from '../core/stabilize.js';
 
 /** 每秒至少看幾幀（偵測密度）。30fps 的影片每幀都看，60fps 的每 3 幀看一幀。 */
 export function strideFor(fps, perSecond = 20) {
@@ -118,7 +119,9 @@ export function analyze(dets, source, opts = {}) {
     const curve = [];
     for (const q of arc) {
       const [x, y] = toImage(hoop, q.u, q.v);
-      const p = res.mode === 'plane' ? planeToImage(res.cam, x, y) : [x, y];
+      let p = res.mode === 'plane' ? planeToImage(res.cam, x, y) : [x, y];
+      // 手持補償過：軌跡是在「籃框不動」的座標裡算的，換回過框那一幀的畫面（報告疊圖顯示的就是那一幀）
+      if (p && res.stab) p = unstabilize(res.stab, s.tCross, p[0], p[1]);
       if (p) curve.push([Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]);
     }
     s.curve = curve;

@@ -1,6 +1,7 @@
 {
   "version": 1,
   "default": "arclog-ball-a-coco",
+  "autoDefault": "arclog-brb-b-public",
   "models": [
     {
       "id": "arclog-ball-a-coco",
@@ -31,6 +32,72 @@
       "classes": {
         "ball": 32
       }
+    },
+    {
+      "id": "arclog-brb-b-public",
+      "file": "arclog-brb-b-public.onnx",
+      "label": "階段 B：公開資料集三類別（球、籃框、籃板；自動模式）",
+      "stage": "B3",
+      "base": "YOLO26n",
+      "input": {
+        "width": 640,
+        "height": 384
+      },
+      "output": [
+        1,
+        7,
+        5040
+      ],
+      "classIndex": 0,
+      "className": "ball",
+      "numClasses": 3,
+      "conf": 0.15,
+      "ultralytics": "8.4.226",
+      "exported": "2026-12-04",
+      "bytes": 9787062,
+      "sha256": "afe75884411f5d3cf8fa9d129c552be322213e0d794d757730ecae88249df3bf",
+      "data": "公開資料集：hooper-ibdsr/basketball-detection-v6 v1（CC BY 4.0；球、籃框是作者標的，籃板由 OWLv2 補標）",
+      "note": "三類別（球、籃框、籃板）。只用公開資料訓練，沒有看過自己拍的影片。籃板的標註是 AI 補標的。",
+      "license": "AGPL-3.0",
+      "classes": {
+        "ball": 0,
+        "rim": 1,
+        "backboard": 2
+      },
+      "rimBox": "rim"
+    },
+    {
+      "id": "arclog-brb-c-auto",
+      "file": "arclog-brb-c-auto.onnx",
+      "label": "階段 C：三類別，公開資料＋AI 自動標註的實拍畫面微調",
+      "stage": "C",
+      "base": "YOLO26n",
+      "input": {
+        "width": 640,
+        "height": 384
+      },
+      "output": [
+        1,
+        7,
+        5040
+      ],
+      "classIndex": 0,
+      "className": "ball",
+      "numClasses": 3,
+      "conf": 0.15,
+      "ultralytics": "8.4.226",
+      "exported": "2026-12-04",
+      "bytes": 9787062,
+      "sha256": "ca5f130de8991e93aca512050b9169810fcb827d9c3e62a2e31a959490d46fcf",
+      "data": "公開資料集 basketball-detection-v6 v1（CC BY 4.0）＋自己拍的 9 支對打影片（未公開；由老師模型自動標註，沒有人工修正）",
+      "note": "三類別（球、籃框、籃板）。微調用的實拍畫面是 AI 自動標註的，而且只有一個室外球場；換場地的表現沒有驗證。",
+      "license": "AGPL-3.0",
+      "classes": {
+        "ball": 0,
+        "rim": 1,
+        "backboard": 2
+      },
+      "rimBox": "rim"
     }
   ]
 }

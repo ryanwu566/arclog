@@ -187,7 +187,9 @@ export function createReportView(app) {
     if (auto) {
       if (auto.uncertain) vn.append(el('div', { class: 'notice', text: `有 ${auto.uncertain} 球的進球判定比較沒把握（下面標了「？」），請點開那一球看疊圖確認。` }));
       if ((auto.notes || []).includes('gravity_mismatch')) vn.append(el('div', { class: 'notice notice-warn', text: '從軌跡檢查相機位置時對不太上（量到的重力和實際差很多），可能是籃框或籃板偵測得不準。角度請當參考。' }));
-      if ((auto.notes || []).includes('rim_unstable')) vn.append(el('div', { class: 'notice notice-warn', text: '籃框的位置在錄影中有變動（手機可能被碰到）。' }));
+      const handheld = (auto.notes || []).includes('handheld_stabilized');
+      if (handheld) vn.append(el('div', { class: 'notice notice-warn', text: `這支影片是手持拍的（鏡頭有跟著球移動）。已經用籃框當基準把鏡頭的移動扣掉，但入框角度會比用腳架拍的不準，請當參考。${(auto.notes || []).includes('rim_often_out_of_view') ? '有不少時間籃框不在畫面裡，那段時間的球會漏掉。' : ''}下次請把手機固定好、讓籃框一直在畫面裡。` }));
+      if (!handheld && (auto.notes || []).includes('rim_unstable')) vn.append(el('div', { class: 'notice notice-warn', text: '籃框的位置在錄影中有變動（手機可能被碰到）。' }));
       if (auto.hoopFromTaps) vn.append(el('div', { class: 'notice', text: '籃框位置是你點的（目前的偵測模型還不會找籃框）。' }));
       const gaps = (auto.gaps || []).filter((x) => x.to == null || x.to - x.from > 0.5);
       if (gaps.length) vn.append(el('div', { class: 'notice notice-warn', text: `錄影中有 ${gaps.length} 段被中斷（切到別的 App 或鎖定螢幕時 iPhone 會暫停相機），那段時間投的球沒有記到。` }));

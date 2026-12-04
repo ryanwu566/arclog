@@ -10,9 +10,12 @@
 - **影片只在你的手機或電腦上處理，不會上傳到任何地方。** 網站是純靜態網頁，沒有後端。
 - 沒有影片也可以先試：首頁的「看示範」用電腦畫出來的練投（可以選側面、斜 45 度、投籃者正後方，背景有別人在投籃），
   每一球的真實角度和進球與否都是已知的。示範用的偵測是**模擬的**，不是真的模型。
-- 目前**還沒有用實拍影片驗證過準確度**，自動模式的鏡頭角度分級門檻也是由模擬定的。哪些驗證過、哪些沒有，寫在 [`docs/EVAL.md`](docs/EVAL.md)。
-- **網站目前內建的偵測模型（COCO 預訓練）只認得球，不認得籃框和籃板**：自動模式需要的三類別模型要在 Colab 訓練（下面「訓練偵測模型」）。
-  在那之前，網站會請你在畫面上點兩下籃框，其他步驟照樣自動，但只適合從側面附近拍。
+- **實拍驗證到哪裡（2026-12-04）**：45 支人工分類「進球／沒進」的片段，全自動（不點籃框）找到出手 39 支、出手和進球都對 32 支。
+  這些片段幾乎都來自同一個室外球場、手持拍攝，所以不代表換場地的表現；**入框角度還沒有任何實拍驗證**，對打也還做不好。
+  細節和限制在 [`docs/EVAL.md`](docs/EVAL.md) 第 5 節、[`docs/REAL_FOOTAGE_2.md`](docs/REAL_FOOTAGE_2.md)。鏡頭角度分級的門檻仍然是由模擬定的。
+- **自動模式現在用三類別模型（球、籃框、籃板）**，會自己找籃框，不用點兩下。它是用公開資料集訓練的，籃板的標註是 AI 補的（[`models/MODEL_CARD.md`](models/MODEL_CARD.md)）。
+  找不到籃框時才會請你在畫面上點兩下。手動工具（「進階」）的自動偵測仍然用原本只認得球的模型。
+- **請用腳架**：手持拍的影片，網站會用籃框當基準把鏡頭的移動扣掉並提醒你，但角度會比較不準，鏡頭轉到看不到籃框時球會漏掉。
 
 ## 它做什麼
 
@@ -86,7 +89,7 @@ flowchart LR
 | `training/` | 資料轉換、訓練、評估、匯出模型的腳本，和一份 Colab notebook |
 | `models/` | 匯出的 ONNX 模型、模型清單、[模型卡](models/MODEL_CARD.md)。`tools/sync_models.py` 會複製一份到 `web/models/` |
 | `tests/` | 測試。`tests/vectors/` 是 JavaScript 和 Python **共用**的測試向量，確保兩邊算出來的角度一致 |
-| `docs/` | [實作計畫](docs/PLAN.md)、[拍攝指南](docs/SHOOTING_GUIDE.md)、[資料與隱私](docs/DATA.md)、[評估結果](docs/EVAL.md)、[接下來要做的事](docs/NEXT_STEPS.md) |
+| `docs/` | [實作計畫](docs/PLAN.md)、[拍攝指南](docs/SHOOTING_GUIDE.md)、[資料與隱私](docs/DATA.md)、[評估結果](docs/EVAL.md)、[實拍影片第二批的清單與結果](docs/REAL_FOOTAGE_2.md)、[接下來要做的事](docs/NEXT_STEPS.md) |
 
 ## 在電腦上預覽
 
@@ -129,14 +132,14 @@ python tools/analyze.py "D:\影片\練投.mov" --hoop 1403.5,412.0,1538.2,410.6
 
 ## 訓練偵測模型
 
-模型只學一件事：在畫面裡找出籃球。分三個階段，每個階段產出一個可以互相比較的模型：
+階段 A、B 的模型只找籃球；自動模式用的階段 B3、C 另外找籃框和籃板。每個階段產出一個可以互相比較的模型：
 
 | 階段 | 資料 | 狀態 |
 |---|---|---|
-| **A** 預訓練基準 | 直接用 COCO 預訓練權重的 sports ball 類別 | 已完成，網站預設使用（**只有球，沒有籃框、籃板**） |
-| **B** 公開資料訓練 | Roboflow Universe 上 CC BY 4.0 授權的籃球資料集 | 腳本和 notebook 已寫好，還沒有實際訓練；需要 Roboflow 金鑰才能下載資料 |
-| **B3** 三類別（自動模式） | 球、籃框、籃板：Arizona 的 Basketball Shooting Robot 資料集＋有籃板標註的資料集，缺的類別用模型補標 | 腳本和 notebook 已寫好，還沒有實際訓練；資料集的授權和類別在下載時由程式核對（[`docs/DATA.md`](docs/DATA.md) 4b） |
-| **C** 自有資料微調 | 自己拍的影片＋網站匯出的標註包 | 腳本和 notebook 已寫好，還沒有實際訓練；需要實拍影片 |
+| **A** 預訓練基準 | 直接用 COCO 預訓練權重的 sports ball 類別 | 已完成；手動工具的自動偵測和 `tools/analyze.py` 用它（**只有球，沒有籃框、籃板**） |
+| **B** 公開資料訓練（只有球） | Roboflow Universe 上 CC BY 4.0 授權的籃球資料集 | 沒有訓練（直接做了三類別的 B3） |
+| **B3** 三類別（自動模式） | 球、籃框、籃板：Basketball Detection v6（CC BY 4.0）；球和籃框是資料集作者標的，**籃板由老師模型（OWLv2）補標** | **已訓練（2026-12-04，在自己的電腦上），網站自動模式的預設**。資料集實際下載核對的結果和原本的推測不一樣，見 [`docs/DATA.md`](docs/DATA.md) 4c |
+| **C** 自有資料微調 | 自己拍的 9 支對打影片，**由老師模型自動標註、物理規則過濾，沒有人工修正**（`training/auto_label.py`） | 已訓練，可以在選單裡選；**沒有比 B3 好，所以不是預設**（[`docs/EVAL.md`](docs/EVAL.md) 5.1） |
 
 ```
 影片＋標註包 ──build_dataset.py──▶ 訓練資料（以影片為單位切成訓練／驗證／測試）
@@ -148,7 +151,9 @@ python tools/analyze.py "D:\影片\練投.mov" --hoop 1403.5,412.0,1538.2,410.6
             同一批測試影片 ──────────────────────────────── evaluate.py ◀──────┘──▶ docs/EVAL.md
 ```
 
-- **在 Colab 上訓練**（建議；這個專案開發用的電腦沒有 NVIDIA 顯示卡）：
+- **在自己的電腦上自動標註再訓練**（2026-12-04 這次的做法，需要 NVIDIA 顯示卡）：步驟寫在 `training/auto_label.py` 最上面的說明。
+  公開資料集用 `training/fetch_public.py` 下載，金鑰只從環境變數 `ROBOFLOW_API_KEY` 讀，不寫進任何檔案。
+- **在 Colab 上訓練**（沒有 NVIDIA 顯示卡時）：
   [`training/arclog_train.ipynb`](training/arclog_train.ipynb) 從安裝套件到下載結果一次跑完，每一格前面都有中文說明。
 - **在自己的電腦上訓練**（有 NVIDIA 顯示卡時）：
 
@@ -200,8 +205,10 @@ python -m pip install -r requirements.txt -r requirements-dev.txt
 | 本專案的程式和文件 | AGPL-3.0 | |
 | Ultralytics YOLO26n 模型與預訓練權重 | AGPL-3.0 | `models/` 裡的 ONNX 由它匯出或接著訓練 |
 | COCO 資料集（階段 A 的訓練資料） | 標註 CC BY 4.0；影像各有授權 | cocodataset.org |
-| Basketball Detection v6（Hooper，Roboflow Universe） | CC BY 4.0 | 階段 B 用；只用 ball 類別。尚未訓練 |
-| shot（XINGHANs Workspace，Roboflow Universe） | CC BY 4.0 | 階段 B 用；只用 ball 類別。尚未訓練 |
+| Basketball Detection v6（Hooper，Roboflow Universe） | CC BY 4.0 | 階段 B3、C 的訓練資料：ball、hoop 類別；籃板由 OWLv2 補標 |
+| shot（XINGHANs Workspace，Roboflow Universe） | CC BY 4.0 | 只有還原比例後球是圓的影像留作公開資料的測試組，沒有進訓練 |
+| OWLv2 large（Google） | Apache-2.0 | 只在離線自動標註時當老師模型，不放進網站 |
+| YOLO26x（Ultralytics，COCO 預訓練） | AGPL-3.0 | 只在離線自動標註時當老師模型，不放進網站 |
 | onnxruntime-web 1.31.1 | MIT | `web/vendor/ort-1.31.1/` |
 | Mediabunny 1.65.2 | MPL-2.0 | `web/vendor/mediabunny-1.65.2/`，未修改 |
 
@@ -209,9 +216,12 @@ python -m pip install -r requirements.txt -r requirements-dev.txt
 
 ## 限制
 
-- **實拍準確度未知。** 所有的角度誤差數字都來自合成畫面或幾何模擬。
-- **自動模式需要三類別模型才完整**：網站內建的 COCO 模型找不到籃框和籃板，所以要請你點兩下籃框，而且鏡頭角度只能由球的大小變化粗估，
-  斜拍時會漏很多球（模擬：偏 40 度時 30 球漏 17 球）。三類別模型訓練好之前，請從側面附近拍。
+- **入框角度的實拍準確度未知。** 所有的角度誤差數字都來自合成畫面或幾何模擬；實拍只驗證了「有沒有找到出手」和「進球判定」
+  （45 支片段，幾乎都是同一個室外球場；[`docs/EVAL.md`](docs/EVAL.md) 第 5 節）。
+- **對打還不能用**：9 支對打影片只找到很少的出手（沒有答案，算不出漏幾成）。流程是為一個人練投設計的。
+- **手持拍攝**：會用籃框當基準扣掉鏡頭的移動，但實拍上看不出這個補償有穩定的幫助，角度也會比較不準。請用腳架。
+- **進球判定比較常把進球判成沒進**（實拍 15 支進球裡判錯 3 支）。
+- **三類別模型的訓練資料有一部分是 AI 標的**：公開資料的籃板、自己影片的全部標註都沒有人工確認。
 - **自動模式假設投籃方向和籃板垂直**：從側翼投時，鏡頭越斜誤差越大（模擬：投籃方向差 8 度、鏡頭偏 49 度時差 4.4 度）。
 - **iPhone 上的相機錄影沒有實機測過**：頁面切到背景或鎖定螢幕時 iPhone 會暫停相機，處理速度和記憶體限制也只查了資料（`docs/PLAN_AUTO.md` 2.2）。
 - **手機擺位會造成系統性的偏差**：鏡頭往上仰、沒有對準正側面時，角度會差 0.5 到 3 度，而且程式修不掉。請照[拍攝指南](docs/SHOOTING_GUIDE.md)架設。
