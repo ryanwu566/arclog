@@ -224,3 +224,40 @@ test('數出手的軌跡串接：零星的誤偵測串不成軌跡', () => {
   const hoop = makeHoopFrame({ x: 0, y: 0 }, { x: 45, y: 0 }, { level: 'rim' });
   assert.deepEqual(countAttempts([], hoop).attempts, []);
 });
+
+test('手持補償：鏡頭跟著球移動時，以籃框為錨點扣掉移動，結果和固定鏡頭一樣；固定鏡頭不補償', async () => {
+  const { stabilizeByRim, unstabilize } = await import('../../web/js/core/stabilize.js');
+  const plan = makeScene3d({ seed: 3, camera: { ...CAM, thetaDeg: -20 } });
+  const dets = simulateDetections(plan, { seed: 11 });
+  const o = { width: plan.width, height: plan.height };
+  const base = analyzeAuto(dets, o);
+  assert.ok(base.shots.length >= 5);
+  assert.equal(stabilizeByRim(dets).applied, false, '固定鏡頭不應該補償');
+  assert.ok(!base.notes.includes('handheld_stabilized'));
+
+  // 模擬手持：整個畫面（球、籃框、籃板）一起晃，幅度是畫面寬的一成多
+  const sx = (t) => 0.12 * plan.width * Math.sin(t * 1.3) + 0.02 * plan.width * Math.sin(t * 7.1);
+  const sy = (t) => 0.05 * plan.height * Math.sin(t * 0.9 + 1) + 0.01 * plan.height * Math.sin(t * 5.3);
+  const moved = dets.map((d) => ({ ...d, x: d.x + sx(d.t), y: d.y + sy(d.t) }));
+  const res = analyzeAuto(moved, o);
+  assert.ok(res.notes.includes('handheld_stabilized'));
+  assert.equal(res.shots.length, base.shots.length, '補償後找到的球數要和固定鏡頭一樣');
+  for (const b of base.shots) {
+    const s = res.shots.find((x) => Math.abs(x.tCross - b.tCross) < 0.2);
+    assert.ok(s, `${b.tCross.toFixed(2)} 秒的球不見了`);
+    assert.equal(s.made, b.made);
+    if (b.angle != null) assert.ok(Math.abs(s.angle - b.angle) <= 1.5, `角度 ${s.angle} vs ${b.angle}`);
+    // 疊圖用的點要是原本（晃動的）畫面上的座標
+    const p = s.points[0];
+    const src = moved.find((d) => d.f === p.f && d.cls === 'ball' && Math.abs(d.x - p.px) < 1e-6);
+    assert.ok(src, '偵測點應該帶著補償前的畫面座標');
+  }
+  // 換回原本畫面：參考位置的籃框換回去，要落在那個時間的籃框上
+  const rimAt = moved.find((d) => d.cls === 'rim' && d.t > 2);
+  const back = unstabilize(res.stab, rimAt.t, res.stab.ref.cx, res.stab.ref.cy);
+  assert.ok(Math.hypot(back[0] - rimAt.x, back[1] - rimAt.y) < 0.2 * rimAt.w);
+
+  // 不補償的話，同樣的晃動會讓結果壞掉（確認這個測試真的有測到東西）
+  const raw = analyzeAuto(moved, { ...o, stabilize: false });
+  assert.ok(!raw.ok || raw.shots.length < base.shots.length, '沒補償居然也找得到全部的球？');
+});

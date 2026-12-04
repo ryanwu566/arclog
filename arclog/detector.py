@@ -43,7 +43,7 @@ def resolve_class_index(names: dict) -> int | None:
 #: 三類別模型（自動模式）：類別名稱的別名。公開資料集的命名各不相同，一律依名稱對應，不靠編號。
 CLASS_ALIASES = {
     "ball": ("ball", "basketball", "sports ball", "basket ball"),
-    "rim": ("rim", "hoop", "basket", "basketball hoop", "ring"),
+    "rim": ("rim", "hoop", "basket", "basketball hoop", "ring", "bucket"),
     "backboard": ("backboard", "back board", "board", "basketball backboard"),
 }
 

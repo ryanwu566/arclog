@@ -15,6 +15,7 @@ import { judgeMake } from './shot.js';
 import { autoCalibrate, calibrateWith, AUTOCAL_DEFAULTS } from './autocal.js';
 import { fitPose, rectify, gradeView, alphaFromBallSize, correctForYaw, toShotPlane, GRADE_LIMITS, PLANE_PX_PER_M } from './viewangle.js';
 import { project } from './camera3d.js';
+import { stabilizeByRim } from './stabilize.js';
 
 /** 重力加速度，以「籃框內徑每秒平方」為單位（籃框座標系的長度單位是籃框內徑）。 */
 export const G_RIM = 9.81 / RIM_DIAMETER_M;
@@ -445,8 +446,20 @@ function isStaticFilter(balls, hoop) {
 export function analyzeAuto(dets, o) {
   const opts = { ...AUTO_DEFAULTS, ...o };
   const dragK = opts.drag === false ? 0 : DRAG_K_RIM;
-  const balls = dets.filter((d) => d.cls === 'ball' || d.cls == null);
   const notes = [];
+
+  // ── 0. 手持補償 ── 籃框在畫面上會移動（鏡頭跟著球轉）時，以籃框為錨點把鏡頭的移動扣掉。
+  // 固定鏡頭（籃框不動）時 stabilizeByRim 什麼都不做。使用者自己點籃框（hoopPoints）時沒有每一幀的籃框可以對，不補償。
+  let stab = null;
+  if (!opts.hoopPoints && opts.stabilize !== false) {
+    stab = stabilizeByRim(dets, opts.stabilizeOpts);
+    if (stab.applied) {
+      dets = stab.dets;
+      notes.push('handheld_stabilized');
+      if (stab.coverage < 0.7) notes.push('rim_often_out_of_view');
+    }
+  }
+  const balls = dets.filter((d) => d.cls === 'ball' || d.cls == null);
 
   // ── 1. 籃框 ──
   let cal = null;
@@ -495,6 +508,7 @@ export function analyzeAuto(dets, o) {
   if (!best) return { ok: false, reason: 'no_hoop', candidates, notes };
   best.notes = notes.concat(best.notes);
   best.candidates = candidates;
+  best.stab = stab && stab.applied ? stab : null;
   return best;
 }
 
@@ -622,7 +636,10 @@ function analyzeWith(tr, balls, opts, dragK) {
     // 換回原本畫面的座標和球框大小（疊圖、大小檢查、球的大小估偏角都要）
     const pts = s.points.map((p) => {
       const src = back ? back.get(`${p.f}|${p.x}|${p.y}`) : byKey.get(`${p.f}|${p.x}|${p.y}`);
-      return { ...p, w: src ? src.w : 0, h: src ? src.h : 0, px: src && src.px != null ? src.px : p.x, py: src && src.py != null ? src.py : p.y };
+      // px、py：原本畫面上的位置（疊圖用）。手持補償過的偵測帶著 ox、oy（補償前的座標），優先用它
+      const px = src && src.ox != null ? src.ox : src && src.px != null ? src.px : p.x;
+      const py = src && src.oy != null ? src.oy : src && src.py != null ? src.py : p.y;
+      return { ...p, w: src ? src.w : 0, h: src ? src.h : 0, px, py };
     });
     const shot = { ...s, points: pts };
     const why = belongsHere(shot, hoop, { ...opts, checkSize: true });
