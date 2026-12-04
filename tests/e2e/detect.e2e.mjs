@@ -135,3 +135,41 @@ test('沒有 COOP/COEP 標頭時（單執行緒 WASM）仍然可以偵測', asyn
     await plain.stop();
   }
 });
+
+test('自動模式的三類別模型（manifest 的 autoDefault）：在瀏覽器裡載得起來，輸出帶球、籃框、籃板三種類別', async (t) => {
+  const page = await browser.newPage();
+  const errors = collectErrors(page);
+  await serveFixtures(page);
+  await page.goto(`${server.url}/index.html`);
+  const r = await page.evaluate(async () => {
+    const { createDetector, loadManifest } = await import('/js/detect/client.js');
+    const { letterbox } = await import('/js/core/yolo.js');
+    const manifest = await loadManifest();
+    const model = manifest.models.find((m) => m.id === manifest.autoDefault);
+    if (!model) return { skip: true };
+    const det = await createDetector({ model, forceWasm: true });
+    const { width: W, height: H } = det.input;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const img = new Image();
+    img.src = '/__fixtures__/img/synth_apex.png';
+    await img.decode();
+    const lb = letterbox(img.naturalWidth, img.naturalHeight, W, H);
+    ctx.fillStyle = 'rgb(114,114,114)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(img, lb.padX, lb.padY, lb.newW, lb.newH);
+    const out = await det.detect(ctx.getImageData(0, 0, W, H).data.buffer, lb);
+    const res = { id: model.id, classes: det.classes, rimBox: model.rimBox, input: det.input, n: out.dets.length, cls: [...new Set(out.dets.map((d) => d.cls))], ms: out.ms, bad: out.dets.filter((d) => !['ball', 'rim', 'backboard'].includes(d.cls)).length };
+    det.dispose();
+    return res;
+  });
+  await page.close();
+  if (r.skip) return t.skip('manifest 沒有 autoDefault');
+  t.diagnostic(`${r.id}：類別 ${JSON.stringify(r.classes)}、合成畫面上 ${r.n} 個框（${r.cls.join('、') || '無'}）、每幀 ${r.ms.toFixed(0)} ms。合成畫面不是它的訓練對象，這裡只確認載得起來、輸出格式對`);
+  assert.deepEqual(r.input, { width: 640, height: 384 });
+  assert.ok(r.classes && r.classes.ball != null && r.classes.rim != null && r.classes.backboard != null, '要有三個類別');
+  assert.equal(r.bad, 0, '偵測結果的類別名稱只能是 ball、rim、backboard');
+  assert.deepEqual(errors, []);
+});

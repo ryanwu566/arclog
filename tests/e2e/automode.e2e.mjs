@@ -246,7 +246,8 @@ test('上傳影片＋真的模型（COCO，沒有籃框類別）：請使用者�
   const context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
   const page = await context.newPage();
   const errors = collectErrors(page);
-  await gotoApp(page, server.url + '/index.html');
+  // 自動模式的預設已經換成會找籃框的三類別模型（manifest 的 autoDefault）；這一項測的是「模型沒有籃框類別時退回點兩下」，所以指定 COCO 模型
+  await gotoApp(page, server.url + '/index.html?model=arclog-ball-a-coco');
   await page.setInputFiles('#file-video', upload.file);
   await page.waitForSelector('#view-work:not([hidden]) #panel-calibrate:not([hidden])', { timeout: 120000 });
   assert.match(await page.textContent('#work-warnings'), /還不會自動找籃框/);

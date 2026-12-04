@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def load(root: Path, run: str, hoop: str) -> dict:
-    name = "_analysis.json" if hoop == "auto" else f"_analysis.hoop-{hoop}.json"
+    name = {"auto": "_analysis.json", "nostab": "_analysis.nostab.json"}.get(hoop, f"_analysis.hoop-{hoop}.json")
     return {r["path"]: r for r in json.loads((root / "_runs" / run / name).read_text(encoding="utf-8"))}
 
 
@@ -79,7 +79,7 @@ HEAD = ["分組", "片段數", "有找到出手", "剛好一次", "多算的出�
 def render(run: str, hoop: str, recs: dict, inv: dict) -> tuple[str, dict]:
     s = summarize(recs, inv)
     clips = s["clips"]
-    md = [f"### {run}（籃框：{'模型自己找' if hoop == 'auto' else '老師模型的籃框框代替點兩下'}）", ""]
+    md = [f"### {run}（{ {'auto': '籃框由模型自己找，有手持補償', 'nostab': '籃框由模型自己找，關掉手持補償'}.get(hoop, '籃框：老師模型的框代替使用者點兩下') }）", ""]
     total = group_rows(clips, lambda c: "全部")
     md += [table(HEAD, total), ""]
     md += ["依答案：", "", table(HEAD, group_rows(clips, lambda c: "進球（正確）" if c["truth"] else "沒進（錯誤）")), ""]

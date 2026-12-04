@@ -12,6 +12,7 @@
     python training/auto_label.py balls     # 只對「可以當訓練資料」的影片逐幀找球和人，順便量鏡頭的移動
     python training/auto_label.py build     # 物理規則過濾 → 挑幀 → 老師框籃框和籃板 → data/auto_labels/ → 抽 30 張拼圖
     python training/auto_label.py public    # 替公開資料集補上籃板框（公開資料集沒有籃板標註）
+    python training/auto_label.py rimfix    # 公開資料的模型訓練好之後：把自動標註的籃框換成人標的畫法（老師框得太寬，見 cmd_rimfix）
 
 哪些影片可以當訓練資料：data/real/_inventory.csv 裡，原始拍攝不屬於「正確／錯誤」任何一支片段的影片
 （有答案的片段和它們的原始長片只用來評估，不可以進訓練資料）；來源不明、沒辦法確認和評估片段無關的也不用。
@@ -806,6 +807,75 @@ def cmd_public(root: Path, args) -> int:
     return 0
 
 
+def cmd_rimfix(root: Path, args) -> int:
+    """把自動標註裡的籃框換成「人標的畫法」。
+
+    第一次微調之後，用重力檢查比例（投籃平面上量到的重力 ÷ 9.81）只有 0.75 左右，應該接近 1：代表籃框框得太寬。
+    放大看，OWLv2 框的「籃框」連固定籃框的支架一起框進去，比鐵圈寬兩成多。公開資料集的籃框是人標的、只框鐵圈，
+    用它訓練出來的模型（--rim-model）框得對。所以：老師（OWLv2）負責確認「哪一個是籃框、位置穩不穩」，
+    籃框的精確範圍改用 --rim-model 在同一張圖上找到、和老師的框重疊的那一個；找不到的畫面整張不用。
+    """
+    import numpy as np
+    import onnxruntime as ort
+    from PIL import Image
+
+    from arclog.yolo import decode_multi, letterbox
+
+    ds = ROOT / "data" / "auto_labels"
+    index = json.loads((ds / "index.json").read_text(encoding="utf-8"))
+    sess = ort.InferenceSession(args.rim_model, providers=["CPUExecutionProvider"])
+    inp = sess.get_inputs()[0]
+    in_h, in_w = int(inp.shape[2]), int(inp.shape[3])
+    cls_id = {"ball": 0, "rim": 1, "backboard": 2}
+    kept, ratios = [], []
+    dropped = 0
+    for it in index:
+        img_path = ds / "images" / it["split"] / f"{it['name']}.jpg"
+        lab_path = ds / "labels" / it["split"] / f"{it['name']}.txt"
+        rim = next((lb for lb in it["labels"] if lb["cls"] == "rim"), None)
+        if rim is not None and not rim.get("fixed"):
+            img = Image.open(img_path).convert("RGB")
+            W, H = img.size
+            k = W / it["w"]   # 存下來的圖比原始畫面小，索引裡的座標是原始畫面的
+            lb = letterbox(W, H, in_w, in_h)
+            small = np.asarray(img.resize((lb["newW"], lb["newH"]), Image.BILINEAR))
+            buf = np.full((1, 3, in_h, in_w), 114 / 255.0, dtype=np.float32)
+            buf[0, :, lb["padY"]: lb["padY"] + lb["newH"], lb["padX"]: lb["padX"] + lb["newW"]] = small.transpose(2, 0, 1).astype(np.float32) / 255.0
+            out = sess.run(None, {inp.name: buf})[0]
+            best = None
+            for d in decode_multi(out, out.shape, {"rim": 1}, conf=0.25, lb=lb):
+                box = {"x0": (d["x"] - d["w"] / 2) / k, "y0": (d["y"] - d["h"] / 2) / k, "x1": (d["x"] + d["w"] / 2) / k, "y1": (d["y"] + d["h"] / 2) / k}
+                # 和老師的框（已經裁成只剩上緣那一條）要重疊，而且不能比老師的框寬
+                if iou(box, rim) > 0.3 and (box["x1"] - box["x0"]) <= 1.05 * (rim["x1"] - rim["x0"]) and (best is None or d["conf"] > best[0]):
+                    best = (d["conf"], box)
+            if best is None:
+                dropped += 1
+                img_path.unlink(missing_ok=True)
+                lab_path.unlink(missing_ok=True)
+                continue
+            ratios.append((best[1]["x1"] - best[1]["x0"]) / (rim["x1"] - rim["x0"]))
+            rim.update(best[1], fixed=True)
+            w, h = it["w"], it["h"]
+            lines = [f"{cls_id[b['cls']]} {(b['x0'] + b['x1']) / 2 / w:.6f} {(b['y0'] + b['y1']) / 2 / h:.6f} {(b['x1'] - b['x0']) / w:.6f} {(b['y1'] - b['y0']) / h:.6f}" for b in it["labels"]]
+            lab_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        kept.append(it)
+    (ds / "index.json").write_text(json.dumps(kept, ensure_ascii=False), encoding="utf-8")
+    for cache in (ds / "labels").glob("*.cache"):
+        cache.unlink()
+    man_path = ds / "manifest.json"
+    man = json.loads(man_path.read_text(encoding="utf-8"))
+    man["images"] = {"train": sum(1 for i in kept if i["split"] == "train"), "val": sum(1 for i in kept if i["split"] == "val")}
+    man["boxes"] = {c: sum(1 for i in kept for lb in i["labels"] if lb["cls"] == c) for c in cls_id}
+    man["rimFix"] = {"model": Path(args.rim_model).name, "dropped": dropped, "widthRatioMedian": float(np.median(ratios)) if ratios else None,
+                     "note": "籃框的範圍改用公開資料（人標）訓練的模型的框；老師的框連支架一起框，太寬"}
+    man_path.write_text(json.dumps(man, ensure_ascii=False, indent=1), encoding="utf-8")
+    sample = random.Random(args.seed + 1).sample(kept, min(30, len(kept)))
+    draw_sheet(sample, lambda it: Image.open(ds / "images" / it["split"] / f"{it['name']}.jpg"), root / "_review" / "auto_labels_30.jpg")
+    print(f"[OK] 籃框換成人標的畫法：留 {len(kept)} 張（訓練 {man['images']['train']}、驗證 {man['images']['val']}），找不到對應籃框而丟掉 {dropped} 張；"
+          f"新的框寬是老師的 {man['rimFix']['widthRatioMedian']:.2f} 倍（中位數）")
+    return 0
+
+
 def main() -> int:
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -813,7 +883,8 @@ def main() -> int:
         except (AttributeError, ValueError):
             pass
     ap = argparse.ArgumentParser(description="老師模型自動標註＋物理規則過濾")
-    ap.add_argument("cmd", choices=["rim", "balls", "build", "list", "public"])
+    ap.add_argument("cmd", choices=["rim", "balls", "build", "list", "public", "rimfix"])
+    ap.add_argument("--rim-model", default=str(ROOT / "models" / "arclog-brb-b-public.onnx"), help="rimfix：用哪個模型的籃框（公開資料、人標的畫法）")
     ap.add_argument("--dataset", default=str(ROOT / "datasets" / "public3"), help="public：prepare_public.py 輸出的資料夾")
     ap.add_argument("--max-train", type=int, default=0, help="public：訓練組最多留幾張（0＝全部）")
     ap.add_argument("--max-val", type=int, default=1500, help="public：驗證、測試組最多各留幾張")
@@ -855,7 +926,7 @@ def main() -> int:
         for k, v in reasons.items():
             print(f"  {k}：{v} 支")
         return 0
-    return {"rim": cmd_rim, "balls": cmd_balls, "build": cmd_build, "public": cmd_public}[args.cmd](root, args)
+    return {"rim": cmd_rim, "balls": cmd_balls, "build": cmd_build, "public": cmd_public, "rimfix": cmd_rimfix}[args.cmd](root, args)
 
 
 if __name__ == "__main__":

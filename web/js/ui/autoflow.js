@@ -42,11 +42,15 @@ export function createAutoFlow(app) {
     box.append(el('div', { class: 'btn-row' }, ...actions.map(([label, fn, primary]) => el('button', { type: 'button', class: `btn${primary ? ' btn-primary' : ''}`, text: label, onclick: fn }))));
   }
 
-  /** 選模型：網址 ?model=<id> 可以指定，否則用清單的預設。 */
+  /**
+   * 選模型：網址 ?model=<id> 可以指定；否則用清單的 autoDefault（自動模式用的三類別模型，會自己找籃框），
+   * 沒有 autoDefault 才用一般的預設（default：手動工具的自動偵測、tools/analyze.py 用的，只找球）。
+   */
   async function pickModel() {
     if (!manifest) manifest = await loadManifest();
     const want = new URLSearchParams(location.search).get('model');
-    return manifest.models.find((m) => m.id === want) || manifest.models.find((m) => m.id === manifest.default) || manifest.models[0];
+    const byId = (id) => manifest.models.find((m) => m.id === id);
+    return byId(want) || byId(manifest.autoDefault) || byId(manifest.default) || manifest.models[0];
   }
 
   /** 示範的合成畫面用模擬偵測器（網址加 ?simdet=0 改用真的模型，測試用）。 */

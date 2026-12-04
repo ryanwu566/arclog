@@ -179,6 +179,51 @@ Arizona 的資料集有球和籃框、沒有籃板。直接和有籃板的資料
 
 核對授權之後，在這裡補上正式的出處文字（和上面兩個資料集同樣的格式）。**還沒核對之前，訓練出來的模型不要公開散布。**
 
+## 4c. 2026-12-04 實際下載、核對、使用的結果（取代 4b 的推測）
+
+這次有金鑰，四個資料集都實際下載了（金鑰只用環境變數帶入，`training/fetch_public.py`；沒有寫進任何檔案）。
+授權讀自每個匯出檔附的 `data.yaml` 和 `README.roboflow.txt`，類別讀自 `data.yaml`，畫法是把框畫在影像上看的。
+
+| 資料集 | 版本 | 授權（匯出檔） | 實際的類別 | 籃框的畫法 | 影像 | 用了嗎 |
+|---|---|---|---|---|---|---|
+| hooper-ibdsr/basketball-detection-v6 | v1 | CC BY 4.0 | ball、holder、hoop、scorer | 只框鐵圈 | 48,110 張，原本的比例 | **用**（球、籃框） |
+| xinghans-workspace/shot-wi85e | v3 | CC BY 4.0 | ball、bucket、player | 只框鐵圈 | 11,105 張，壓成 640×640 | **幾乎沒用**（見下） |
+| the-university-of-arizona-th1yv/basketball-shooting-robot | v1 | CC BY 4.0 | **只有 rim**（4b 以為有球，其實沒有） | 鐵圈連球網 | 9,808 張，壓成 640×640 | 沒用 |
+| basket-ball-netyu/detectionwithbackboard | v5 | CC BY 4.0 | **只有 Basket Ball Hoop**（框的是籃框加籃板上的小方框，不是籃板） | — | 1,858 張，同一個場地 | 沒用 |
+
+和 4b 的推測不一樣的地方：
+
+1. **沒有任何一個資料集有籃板的標註。** 名字裡有 backboard 的那一個，框的不是籃板。
+2. **Arizona 的資料集只有籃框、沒有球。** 拿來訓練的話，畫面裡的球都沒標，會教模型「球是背景」，所以沒用。
+3. **shot 資料集的影像原本的長寬比不只一種。** 照 16:9 還原之後，訓練組 1,483 張裡有 1,478 張的球還是扁的
+   （`training/filter_round_balls.py`：球框的寬高比不在 0.75 到 1.33 之間就整張不用），等於整組沒用；
+   只有它的測試組（512 張）還原後球是圓的，留作公開資料的測試組。
+
+所以三類別的公開訓練資料實際上只有 **Basketball Detection v6**：球和籃框是資料集作者標的，
+**籃板是老師模型（Google OWLv2）補標的，沒有人工確認**（`training/auto_label.py public`）。
+補標的規則：每個人工標的籃框都要對得到一塊籃板，對不到就整張不用；老師很有把握、卻沒有籃框可以對的籃板
+（畫面裡可能有沒標到的籃框）也整張不用。抽查過 18 張，補的框都套在籃板上。實際張數見 `models/MODEL_CARD.md`。
+
+標示出處（CC BY 4.0）：
+
+> Hooper. *Basketball Detection v6 Dataset*. Roboflow Universe, 2026. https://universe.roboflow.com/hooper-ibdsr/basketball-detection-v6 （CC BY 4.0；使用 ball、hoop 類別；籃板框由 OWLv2 補標）
+>
+> XINGHANs Workspace. *shot Dataset*. Roboflow Universe, 2026. https://universe.roboflow.com/xinghans-workspace/shot-wi85e （CC BY 4.0；只用了還原比例後球是圓的影像）
+
+### 老師模型（離線自動標註用，不放進網站）
+
+實拍影片沒有人工標註。訓練用的框是兩個比較大的模型在這台電腦上框出來、再用物理規則過濾的（`training/auto_label.py`）。
+選之前查證過來源和授權（2026-12-04）；依要求排除了中國大陸團隊開發的模型（例如 Grounding DINO、YOLO-World、Qwen 系列）。
+
+| 用途 | 模型 | 開發者 | 授權 | 查證 |
+|---|---|---|---|---|
+| 籃框、籃板 | OWLv2 large（`google/owlv2-large-patch14-ensemble`） | Google（論文 arXiv 2306.09683） | Apache-2.0 | Hugging Face 的模型頁標示 apache-2.0 |
+| 球、人 | YOLO26x（COCO 預訓練） | Ultralytics（創辦人 Glenn Jocher；公司登記地查到的資料不一致，有美國馬里蘭州 Frederick、洛杉磯、倫敦三種說法，沒有查到確定的答案） | AGPL-3.0 | ultralytics.com/license |
+
+Meta 的 SAM 也查過（Apache-2.0），這次沒有用到：需要的是框，不是輪廓。
+
+**自動標註的資料是 AI 框的，不是人標的**：可以拿來訓練，但不能拿來當「正確答案」算準確度。準確度只用人工分類的 45 支片段算（`docs/EVAL.md` 第 5 節）。
+
 ## 5. 模型和預訓練權重
 
 | 項目 | 來源 | 授權 |

@@ -2,6 +2,7 @@
 // 用網站的自動分析（web/js/core/autoshots.js 的 analyzeAuto，和網站完全同一份程式）跑 tools/real_run.py 存下來的偵測結果。
 //
 //   node tools/real_analyze.mjs --run arclog-ball-a-coco                 全自動：模型沒有籃框類別時，會停在「找不到籃框」
+//   node tools/real_analyze.mjs --run <三類別模型> --no-stabilize           關掉手持補償（比較用，輸出 _analysis.nostab.json）
 //   node tools/real_analyze.mjs --run arclog-ball-a-coco --hoop teacher  籃框兩點由老師模型的籃框框代替使用者點兩下
 //                                                                        （data/real/_teacher/<影片>.rim.json）
 //
@@ -21,6 +22,7 @@ const opt = (name, dflt = null) => {
 };
 const run = opt('run');
 const hoopMode = opt('hoop', 'auto');
+const noStab = args.includes('--no-stabilize'); // 關掉手持補償（比較用）
 const root = opt('root', join(ROOT, 'data', 'real'));
 if (!run) {
   console.error('用法：node tools/real_analyze.mjs --run <模型代號> [--hoop teacher]');
@@ -54,7 +56,7 @@ for (const file of files) {
   }
   let res;
   try {
-    res = analyzeAuto(data.dets, { width: data.width, height: data.height, hoopPoints, rimBox: data.rimBox || 'rim', drag: true });
+    res = analyzeAuto(data.dets, { width: data.width, height: data.height, hoopPoints, rimBox: data.rimBox || 'rim', drag: true, stabilize: !noStab });
   } catch (err) {
     out.push({ ...rec, ok: false, step: '分析', reason: `exception: ${err.message}`, shots: [] });
     continue;
@@ -80,6 +82,9 @@ for (const file of files) {
     rollDeg: round(res.rollDeg, 1),
     gRatio: round(res.gRatio),
     notes: res.notes,
+    stabilized: !!res.stab,
+    rimCoverage: res.stab ? round(res.stab.coverage) : null,
+    rimRange: res.stab ? round(res.stab.range, 1) : null,
     hoopLenPx: round(res.hoop2d ? res.hoop2d.len : res.hoop.len, 1),
     rimStable: res.cal ? !!res.cal.stable : null,
     rimSpread: res.cal && res.cal.rim ? round(res.cal.rim.spread, 3) : null,
@@ -90,7 +95,7 @@ for (const file of files) {
     shots,
   });
 }
-const name = hoopMode === 'auto' ? '_analysis.json' : `_analysis.hoop-${hoopMode}.json`;
+const name = noStab ? '_analysis.nostab.json' : hoopMode === 'auto' ? '_analysis.json' : `_analysis.hoop-${hoopMode}.json`;
 writeFileSync(join(dir, name), JSON.stringify(out, null, 1));
 const okN = out.filter((r) => r.ok).length;
 console.log(`[OK] ${join(dir, name)}：${out.length} 支，分析走得完 ${okN} 支，找到出手的 ${out.filter((r) => r.shots.length).length} 支，共 ${out.reduce((a, r) => a + r.shots.length, 0)} 次出手`);

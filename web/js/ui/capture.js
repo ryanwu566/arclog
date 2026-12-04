@@ -104,7 +104,8 @@ export function createCapture(app) {
     if (plan && new URLSearchParams(location.search).get('simdet') !== '0') return createSimulatedDetector(plan);
     const manifest = await loadManifest();
     const want = new URLSearchParams(location.search).get('model');
-    const model = manifest.models.find((m) => m.id === want) || manifest.models.find((m) => m.id === manifest.default);
+    // 自動模式優先用 manifest 的 autoDefault（會找籃框的三類別模型）；沒有才用一般的預設
+    const model = manifest.models.find((m) => m.id === want) || manifest.models.find((m) => m.id === manifest.autoDefault) || manifest.models.find((m) => m.id === manifest.default);
     const d = await createDetector({
       model,
       forceWasm: new URLSearchParams(location.search).get('backend') === 'wasm',

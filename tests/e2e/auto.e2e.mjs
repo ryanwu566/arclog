@@ -74,7 +74,9 @@ async function compareWithTruth(page) {
 
 test('自動偵測（預設後端）：跑完示範影片，每球一張確認卡，全部接受後的報告誤差 < 1 度', async (t) => {
   const { context, page, errors } = await openDemoAtAuto();
-  assert.match(await page.textContent('#auto-model'), /階段 A/);
+  // 模型清單是非同步載入的：等選單有內容，而且選中的（手動工具的預設）是階段 A
+  await page.waitForFunction(() => document.querySelector('#auto-model').options.length > 0);
+  assert.match(await page.evaluate(() => { const s = document.querySelector('#auto-model'); return s.options[s.selectedIndex].textContent; }), /階段 A/);
   assert.match(await page.textContent("#auto-model-note"), /尚未驗證/);
   await page.click('#auto-start');
   await page.waitForSelector('#auto-progress:not([hidden])');
@@ -190,7 +192,8 @@ test('模型下載失敗：顯示原因，並可以改用半自動標記（不�
 
 test('模型清單讀不到：說明原因，可以回到半自動', async () => {
   const { context, page } = await openDemoAtAuto('/index.html', { route: (p) => p.route('**/models/manifest.json', (r) => r.fulfill({ status: 404, body: 'nope' })) });
-  assert.match(await page.textContent('#auto-model-note'), /讀不到模型清單/);
+  // 模型清單是非同步載入的，等說明文字出來（直接讀有時候會搶在它前面）
+  await page.waitForFunction(() => /讀不到模型清單/.test(document.querySelector('#auto-model-note').textContent), null, { timeout: 10000 });
   await page.click('#auto-start');
   await page.waitForSelector('#auto-error:not([hidden])');
   assert.match(await page.textContent('#auto-error'), /沒有可以用的偵測模型/);
